@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulasi Sistem Parkir Otomatis</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --yellow: #f59e0b;
+      --red: #ef4444;
+      --blue: #38bdf8;
+      --purple: #a78bfa;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding: 16px; }
+    .container { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px 20px;
+    }
+    header h1 { font-size: 1.25rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    header p { font-size: 0.85rem; color: var(--muted); margin-top: 2px; }
+
+    .led-sign {
+      display: flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 10px;
+      font-weight: 800; letter-spacing: 1px; font-size: 0.95rem;
+      background: var(--panel-2); border: 2px solid var(--green); color: var(--green);
+      box-shadow: 0 0 18px rgba(34, 197, 94, 0.2); transition: all 0.3s ease;
+    }
+    .led-dot { width: 12px; height: 12px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; }
+    .led-sign.warn { border-color: var(--yellow); color: var(--yellow); box-shadow: 0 0 18px rgba(245, 158, 11, 0.25); }
+    .led-sign.full {
+      border-color: var(--red); color: var(--red);
+      box-shadow: 0 0 22px rgba(239, 68, 68, 0.45);
+      animation: blink 1s infinite;
+    }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.65; } }
+
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px;
+    }
+    .stat-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+    }
+    .stat-label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-value { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
+    .val-green { color: var(--green); }
+    .val-red { color: var(--red); }
+    .val-yellow { color: var(--yellow); }
+    .val-blue { color: var(--blue); }
+
+    .main-grid {
+      display: grid; grid-template-columns: 1.65fr 1fr; gap: 16px;
+    }
+    @media (max-width: 900px) { .main-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .card-title { font-size: 0.95rem; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+    .card-sub { font-size: 0.78rem; color: var(--muted); font-weight: 400; }
+
+    /* Parking Lot Visual */
+    .lot-wrapper {
+      background: #141c2f; border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+      display: flex; flex-direction: column; gap: 14px; position: relative;
+    }
+    .full-banner {
+      display: none; background: rgba(239, 68, 68, 0.16); border: 1px solid var(--red);
+      color: #fecaca; padding: 10px 14px; border-radius: 10px; font-size: 0.85rem; font-weight: 600;
+      text-align: center;
+    }
+    .full-banner.show { display: block; }
+
+    .slots-row {
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px;
+    }
+    @media (max-width: 560px) { .slots-row { grid-template-columns: repeat(3, 1fr); } }
+
+    .slot {
+      height: 76px; border: 2px dashed #475569; border-radius: 10px; position: relative;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: rgba(15, 23, 42, 0.6); transition: all 0.25s ease; user-select: none;
+    }
+    .slot.occupied {
+      border-style: solid; border-color: var(--red); background: rgba(239, 68, 68, 0.12); cursor: pointer;
+    }
+    .slot.occupied:hover { transform: scale(1.03); border-color: #fca5a5; }
+    .slot-id { position: absolute; top: 5px; left: 7px; font-size: 0.68rem; font-weight: 700; color: var(--muted); }
+    .slot-sensor { position: absolute; top: 6px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .slot.occupied .slot-sensor { background: var(--red); box-shadow: 0 0 6px var(--red); }
+    .car-icon { font-size: 1.7rem; line-height: 1; transition: transform 0.25s ease; }
+    .slot-status { font-size: 0.65rem; color: var(--muted); margin-top: 3px; }
+    .slot.occupied .slot-status { color: #fca5a5; }
+
+    .lane {
+      background: #0b1220; border-top: 2px solid #334155; border-bottom: 2px solid #334155;
+      padding: 12px 10px; border-radius: 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      position: relative;
+    }
+    .lane::after {
+      content: ''; position: absolute; left: 120px; right: 120px; top: 50%;
+      border-top: 2px dashed #334155; pointer-events: none;
+    }
+    .gate-box {
+      z-index: 1; background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 10px; min-width: 112px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .gate-label { font-size: 0.68rem; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+    .gate-state { font-size: 0.78rem; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .bar-track { height: 6px; background: #0f172a; border-radius: 99px; overflow: hidden; margin-top: 2px; }
+    .bar-fill { height: 100%; width: 100%; transition: width 0.3s ease, background 0.3s ease; }
+    .gate-open { color: var(--green); }
+    .gate-closed { color: var(--red); }
+
+    /* Queue Area */
+    .queue-area {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .queue-slots { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+    .q-item {
+      width: 38px; height: 32px; border-radius: 7px; border: 1px dashed #475569;
+      display: flex; align-items: center; justify-content: center; font-size: 1.15rem;
+      background: rgba(30, 41, 59, 0.5);
+    }
+    .q-item.filled { border-style: solid; border-color: var(--yellow); background: rgba(245, 158, 11, 0.14); }
+
+    /* Controls */
+    .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    button {
+      border: none; border-radius: 9px; padding: 10px 12px; font-size: 0.85rem; font-weight: 600;
+      cursor: pointer; transition: opacity 0.15s, transform 0.1s; color: #fff;
+    }
+    button:hover { opacity: 0.92; }
+    button:active { transform: scale(0.98); }
+    .btn-green { background: #16a34a; }
+    .btn-blue { background: #0284c7; }
+    .btn-red { background: #dc2626; }
+    .btn-amber { background: #d97706; }
+    .btn-slate { background: #334155; color: var(--text); }
+    .btn-full-width { grid-column: span 2; }
+
+    .control-group { display: flex; flex-direction: column; gap: 6px; }
+    .control-label { display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--muted); }
+    .control-label span:last-child { color: var(--text); font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: var(--blue); cursor: pointer; }
+
+    .mode-toggle {
+      display: flex; background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px; padding: 4px; gap: 4px;
+    }
+    .mode-btn {
+      flex: 1; padding: 7px; font-size: 0.82rem; border-radius: 6px; background: transparent; color: var(--muted);
+    }
+    .mode-btn.active { background: var(--blue); color: #0f172a; font-weight: 700; }
+
+    /* Chart & Log */
+    .bottom-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+    @media (max-width: 900px) { .bottom-grid { grid-template-columns: 1fr; } }
+    canvas { width: 100%; height: 190px; background: var(--panel-2); border-radius: 10px; border: 1px solid var(--border); display: block; }
+
+    .log-box {
+      height: 190px; overflow-y: auto; background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem;
+    }
+    .log-item { padding: 4px 6px; border-radius: 5px; border-left: 3px solid var(--blue); background: rgba(30, 41, 59, 0.5); }
+    .log-item.warn { border-left-color: var(--yellow); }
+    .log-item.full { border-left-color: var(--red); background: rgba(239, 68, 68, 0.1); }
+    .log-item.ok { border-left-color: var(--green); }
+    .log-time { color: var(--muted); margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>🅿️ Simulasi Sistem Parkir Otomatis</h1>
+        <p>Monitoring kapasitas, penguncian palang masuk otomatis saat penuh, dan manajemen antrean</p>
+      </div>
+      <div id="ledSign" class="led-sign">
+        <span class="led-dot"></span>
+        <span id="ledText">PARKIR TERSEDIA</span>
+      </div>
+    </header>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Slot Terisi</div>
+        <div class="stat-value"><span id="statOccupied" class="val-blue">0</span> / 12</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Slot Tersedia</div>
+        <div id="statAvailable" class="stat-value val-green">12</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Antrean Gerbang</div>
+        <div class="stat-value"><span id="statQueue" class="val-yellow">0</span> / 4</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Dialihkan (Penuh)</div>
+        <div id="statRejected" class="stat-value val-red">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total Dilayani</div>
+        <div id="statServed" class="stat-value">0</div>
+      </div>
+    </div>
+
+    <div class="main-grid">
+      <div class="card">
+        <div class="card-title">
+          <span>Area Parkir &amp; Gerbang</span>
+          <span class="card-sub">Klik mobil di slot untuk mengeluarkannya</span>
+        </div>
+
+        <div class="lot-wrapper">
+          <div id="fullBanner" class="full-banner">
+            ⚠️ PARKIRAN PENUH (12/12) — Palang masuk terkunci otomatis! Mobil baru masuk antrean / dialihkan.
+          </div>
+
+          <div id="rowA" class="slots-row"></div>
+
+          <div class="lane">
+            <div class="gate-box">
+              <div class="gate-label">Palang Masuk</div>
+              <div id="entryGateState" class="gate-state gate-open">🟢 TERBUKA</div>
+              <div class="bar-track"><div id="entryBar" class="bar-fill" style="width:20%; background:var(--green);"></div></div>
+            </div>
+            <div class="gate-box" style="text-align:right;">
+              <div class="gate-label">Palang Keluar</div>
+              <div id="exitGateState" class="gate-state gate-open" style="justify-content:flex-end;">🟢 SIAP</div>
+              <div class="bar-track"><div id="exitBar" class="bar-fill" style="width:20%; background:var(--green);"></div></div>
+            </div>
+          </div>
+
+          <div id="rowB" class="slots-row"></div>
+
+          <div class="queue-area">
+            <div>
+              <div style="font-size:0.78rem; font-weight:700;">Antrean di Depan Gerbang Masuk</div>
+              <div style="font-size:0.72rem; color:var(--muted);">Otomatis masuk begitu ada slot kosong</div>
+            </div>
+            <div id="queueSlots" class="queue-slots"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Panel Kontrol</span></div>
+
+        <div class="mode-toggle">
+          <button id="btnAuto" class="mode-btn active" onclick="setMode('auto')">Mode Otomatis</button>
+          <button id="btnManual" class="mode-btn" onclick="setMode('manual')">Mode Manual</button>
+        </div>
+
+        <div class="btn-grid">
+          <button class="btn-green" onclick="tryEnterCar()">+ Mobil Masuk</button>
+          <button class="btn-blue" onclick="exitRandomCar()">- Mobil Keluar</button>
+          <button class="btn-amber" onclick="fillAllSlots()">⚡ Paksa Penuh (12/12)</button>
+          <button class="btn-slate" onclick="clearAllSlots()">Kosongkan Semua</button>
+          <button id="btnPause" class="btn-slate btn-full-width" onclick="togglePause()">⏸ Jeda Simulasi</button>
+          <button class="btn-red btn-full-width" onclick="resetSimulation()">↺ Reset Statistik &amp; Log</button>
+        </div>
+
+        <div class="control-group" style="margin-top:4px;">
+          <div class="control-label">
+            <span>Laju Kedatangan Mobil</span>
+            <span id="arrivalVal">Sedang (2.2 dtk)</span>
+          </div>
+          <input id="arrivalSlider" type="range" min="1" max="5" step="1" value="3" oninput="updateSliders()" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-label">
+            <span>Durasi Parkir Rata-rata</span>
+            <span id="stayVal">Sedang (9 dtk)</span>
+          </div>
+          <input id="staySlider" type="range" min="1" max="5" step="1" value="3" oninput="updateSliders()" />
+        </div>
+      </div>
+    </div>
+
+    <div class="bottom-grid">
+      <div class="card">
+        <div class="card-title">
+          <span>Grafik Okupansi Real-Time</span>
+          <span class="card-sub">Garis merah putus-putus = Batas Penuh (12)</span>
+        </div>
+        <canvas id="chartCanvas" width="600" height="190"></canvas>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Log Aktivitas Sistem</span>
+          <span class="card-sub">Riwayat kejadian</span>
+        </div>
+        <div id="logBox" class="log-box"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TOTAL_SLOTS = 12;
+    const MAX_QUEUE = 4;
+    const CAR_EMOJIS = ['🚗', '🚙', '🚕', '🚐', '🚘'];
+    const SLOT_NAMES = ['A1','A2','A3','A4','A5','A6','B1','B2','B3','B4','B5','B6'];
+
+    let slots = Array(TOTAL_SLOTS).fill(null); // null or { car, enterTime, stayMs }
+    let queue = [];
+    let rejectedCount = 0;
+    let servedCount = 0;
+    let mode = 'auto';
+    let paused = false;
+    let history = Array(40).fill(0);
+
+    let arrivalIntervalMs = 2200;
+    let avgStayMs = 9000;
+    let lastArrivalAt = Date.now();
+    let lastChartAt = Date.now();
+
+    function getTimeStr() {
+      return new Date().toLocaleTimeString('id-ID', { hour12: false });
+    }
+
+    function addLog(msg, type = 'info') {
+      const box = document.getElementById('logBox');
+      const div = document.createElement('div');
+      div.className = `log-item ${type}`;
+      div.innerHTML = `<span class="log-time">[${getTimeStr()}]</span>${msg}`;
+      box.prepend(div);
+      while (box.children.length > 40) box.removeChild(box.lastChild);
+    }
+
+    function randomCar() {
+      return CAR_EMOJIS[Math.floor(Math.random() * CAR_EMOJIS.length)];
+    }
+
+    function getOccupiedCount() {
+      return slots.filter(Boolean).length;
+    }
+
+    function findEmptySlot() {
+      const empties = slots.map((v, i) => v === null ? i : -1).filter(i => i !== -1);
+      if (empties.length === 0) return -1;
+      return empties[Math.floor(Math.random() * empties.length)];
+    }
+
+    function parkCarInSlot(idx, car, fromQueue = false) {
+      const stay = avgStayMs * (0.6 + Math.random() * 0.8);
+      slots[idx] = { car, enterTime: Date.now(), stayMs: stay };
+      servedCount++;
+      const prefix = fromQueue ? 'Dari antrean → ' : '';
+      addLog(`${prefix}Mobil ${car} masuk ke slot <b>${SLOT_NAMES[idx]}</b>.`, 'ok');
+      if (getOccupiedCount() === TOTAL_SLOTS) {
+        addLog(`<b>PARKIR PENUH (12/12)!</b> Palang masuk dikunci otomatis.`, 'full');
+      }
+      render();
+    }
+
+    function tryEnterCar() {
+      const car = randomCar();
+      const emptyIdx = findEmptySlot();
+      if (emptyIdx !== -1) {
+        parkCarInSlot(emptyIdx, car, false);
+      } else {
+        if (queue.length < MAX_QUEUE) {
+          queue.push(car);
+          addLog(`Parkir penuh! Mobil ${car} menunggu di antrean (${queue.length}/${MAX_QUEUE}).`, 'warn');
+        } else {
+          rejectedCount++;
+          addLog(`Antrean penuh! Mobil ${car} dialihkan ke lokasi lain.`, 'full');
+        }
+        render();
+      }
+    }
+
+    function removeCarFromSlot(idx) {
+      if (!slots[idx]) return;
+      const car = slots[idx].car;
+      slots[idx] = null;
+      addLog(`Mobil ${car} keluar dari slot <b>${SLOT_NAMES[idx]}</b>.`, 'info');
+
+      if (queue.length > 0) {
+        const nextCar = queue.shift();
+        parkCarInSlot(idx, nextCar, true);
+      } else {
+        render();
+      }
+    }
+
+    function exitRandomCar() {
+      const occupied = slots.map((v, i) => v !== null ? i : -1).filter(i => i !== -1);
+      if (occupied.length === 0) {
+        addLog(`Parkiran sudah kosong, tidak ada mobil keluar.`, 'info');
+        return;
+      }
+      const idx = occupied[Math.floor(Math.random() * occupied.length)];
+      removeCarFromSlot(idx);
+    }
+
+    function fillAllSlots() {
+      let added = 0;
+      for (let i = 0; i < TOTAL_SLOTS; i++) {
+        if (!slots[i]) {
+          slots[i] = {
+            car: randomCar(),
+            enterTime: Date.now(),
+            stayMs: avgStayMs * (0.7 + Math.random() * 0.8)
+          };
+          added++;
+          servedCount++;
+        }
+      }
+      if (added > 0) {
+        addLog(`Simulasi paksa penuh: +${added} mobil masuk. Palang masuk terkunci!`, 'full');
+      }
+      render();
+    }
+
+    function clearAllSlots() {
+      slots = Array(TOTAL_SLOTS).fill(null);
+      queue = [];
+      addLog(`Semua slot &amp; antrean dikosongkan.`, 'info');
+      render();
+    }
+
+    function setMode(newMode) {
+      mode = newMode;
+      document.getElementById('btnAuto').classList.toggle('active', mode === 'auto');
+      document.getElementById('btnManual').classList.toggle('active', mode === 'manual');
+      addLog(`Mode diubah ke <b>${mode === 'auto' ? 'Otomatis' : 'Manual'}</b>.`, 'info');
+    }
+
+    function togglePause() {
+      paused = !paused;
+      const btn = document.getElementById('btnPause');
+      btn.textContent = paused ? '▶ Lanjutkan Simulasi' : '⏸ Jeda Simulasi';
+      btn.className = paused ? 'btn-green btn-full-width' : 'btn-slate btn-full-width';
+    }
+
+    function resetSimulation() {
+      slots = Array(TOTAL_SLOTS).fill(null);
+      queue = [];
+      rejectedCount = 0;
+      servedCount = 0;
+      history = Array(40).fill(0);
+      document.getElementById('logBox').innerHTML = '';
+      addLog(`Simulasi di-reset. Sistem siap beroperasi.`, 'ok');
+      render();
+    }
+
+    function updateSliders() {
+      const arrMap = [4200, 3000, 2200, 1400, 800];
+      const arrTxt = ['Sangat Lambat', 'Lambat', 'Sedang', 'Cepat', 'Sangat Ramai'];
+      const aVal = parseInt(document.getElementById('arrivalSlider').value, 10) - 1;
+      arrivalIntervalMs = arrMap[aVal];
+      document.getElementById('arrivalVal').textContent = `${arrTxt[aVal]} (${(arrivalIntervalMs / 1000).toFixed(1)} dtk)`;
+
+      const stayMap = [18000, 13000, 9000, 6000, 3500];
+      const stayTxt = ['Lama', 'Agak Lama', 'Sedang', 'Cepat', 'Singkat'];
+      const sVal = parseInt(document.getElementById('staySlider').value, 10) - 1;
+      avgStayMs = stayMap[sVal];
+      document.getElementById('stayVal').textContent = `${stayTxt[sVal]} (${(avgStayMs / 1000).toFixed(1)} dtk)`;
+    }
+
+    function renderSlotsRow(elId, startIdx) {
+      const row = document.getElementById(elId);
+      row.innerHTML = '';
+      for (let i = startIdx; i < startIdx + 6; i++) {
+        const data = slots[i];
+        const div = document.createElement('div');
+        div.className = 'slot' + (data ? ' occupied' : '');
+        if (data) {
+          div.title = `Klik untuk mengeluarkan mobil dari ${SLOT_NAMES[i]}`;
+          div.onclick = () => removeCarFromSlot(i);
+          div.innerHTML = `
+            <span class="slot-id">${SLOT_NAMES[i]}</span>
+            <span class="slot-sensor"></span>
+            <div class="car-icon">${data.car}</div>
+            <div class="slot-status">TERISI</div>
+          `;
+        } else {
+          div.innerHTML = `
+            <span class="slot-id">${SLOT_NAMES[i]}</span>
+            <span class="slot-sensor"></span>
+            <div class="slot-status">KOSONG</div>
+          `;
+        }
+        row.appendChild(div);
+      }
+    }
+
+    function render() {
+      const occ = getOccupiedCount();
+      const avail = TOTAL_SLOTS - occ;
+      const isFull = occ === TOTAL_SLOTS;
+      const isAlmost = occ >= 9 && !isFull;
+
+      document.getElementById('statOccupied').textContent = occ;
+      document.getElementById('statAvailable').textContent = avail;
+      document.getElementById('statQueue').textContent = queue.length;
+      document.getElementById('statRejected').textContent = rejectedCount;
+      document.getElementById('statServed').textContent = servedCount;
+
+      const led = document.getElementById('ledSign');
+      const ledText = document.getElementById('ledText');
+      const banner = document.getElementById('fullBanner');
+      const gateState = document.getElementById('entryGateState');
+      const entryBar = document.getElementById('entryBar');
+
+      if (isFull) {
+        led.className = 'led-sign full';
+        ledText.textContent = 'PARKIR PENUH';
+        banner.classList.add('show');
+        gateState.className = 'gate-state gate-closed';
+        gateState.textContent = '🔒 TERKUNCI';
+        entryBar.style.width = '100%';
+        entryBar.style.background = 'var(--red)';
+      } else if (isAlmost) {
+        led.className = 'led-sign warn';
+        ledText.textContent = 'HAMPIR PENUH';
+        banner.classList.remove('show');
+        gateState.className = 'gate-state gate-open';
+        gateState.textContent = '🟢 TERBUKA';
+        entryBar.style.width = '20%';
+        entryBar.style.background = 'var(--yellow)';
+      } else {
+        led.className = 'led-sign';
+        ledText.textContent = 'PARKIR TERSEDIA';
+        banner.classList.remove('show');
+        gateState.className = 'gate-state gate-open';
+        gateState.textContent = '🟢 TERBUKA';
+        entryBar.style.width = '20%';
+        entryBar.style.background = 'var(--green)';
+      }
+
+      renderSlotsRow('rowA', 0);
+      renderSlotsRow('rowB', 6);
+
+      const qBox = document.getElementById('queueSlots');
+      qBox.innerHTML = '';
+      for (let i = 0; i < MAX_QUEUE; i++) {
+        const qItem = document.createElement('div');
+        qItem.className = 'q-item' + (queue[i] ? ' filled' : '');
+        qItem.textContent = queue[i] || '';
+        qBox.appendChild(qItem);
+      }
+
+      drawChart();
+    }
+
+    function drawChart() {
+      const canvas = document.getElementById('chartCanvas');
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const padL = 32, padR = 14, padT = 18, padB = 22;
+      const chartW = w - padL - padR;
+      const chartH = h - padT - padB;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Grid lines
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px sans-serif';
+      for (let v = 0; v <= TOTAL_SLOTS; v += 3) {
+        const y = padT + chartH - (v / TOTAL_SLOTS) * chartH;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+        ctx.fillText(v, 8, y + 4);
+      }
+
+      // Max capacity dashed line
+      ctx.save();
+      ctx.strokeStyle = '#ef4444';
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(padL, padT);
+      ctx.lineTo(w - padR, padT);
+      ctx.stroke();
+      ctx.restore();
+
+      // Occupancy area + line
+      const stepX = chartW / (history.length - 1);
+      ctx.beginPath();
+      history.forEach((val, i) => {
+        const x = padL + i * stepX;
+        const y = padT + chartH - (val / TOTAL_SLOTS) * chartH;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.lineTo(padL + (history.length - 1) * stepX, padT + chartH);
+      ctx.lineTo(padL, padT + chartH);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.fill();
+    }
+
+    function tick() {
+      const now = Date.now();
+      if (!paused) {
+        if (mode === 'auto') {
+          if (now - lastArrivalAt >= arrivalIntervalMs) {
+            tryEnterCar();
+            lastArrivalAt = now;
+          }
+          for (let i = 0; i < TOTAL_SLOTS; i++) {
+            if (slots[i] && now - slots[i].enterTime >= slots[i].stayMs) {
+              removeCarFromSlot(i);
+            }
+          }
+        }
+        if (now - lastChartAt >= 1000) {
+          history.push(getOccupiedCount());
+          if (history.length > 40) history.shift();
+          lastChartAt = now;
+          drawChart();
+        }
+      }
+      requestAnimationFrame(() => setTimeout(tick, 250));
+    }
+
+    updateSliders();
+    addLog('Sistem parkir otomatis dimulai. Kapasitas maksimal: 12 slot.', 'ok');
+    render();
+    tick();
+  </script>
+</body>
+</html>
